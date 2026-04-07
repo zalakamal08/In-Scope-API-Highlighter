@@ -69,10 +69,17 @@ public class ControlPanel {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
 
         JButton btnLoad = styledButton("Load Postman Collection", Font.BOLD);
+        btnLoad.setToolTipText("Import a Postman Collection v2 / v2.1 JSON file");
         btnLoad.addActionListener(e -> loadCollection());
 
         JButton btnText = styledButton("Import Text File", Font.BOLD);
+        btnText.setToolTipText("Import a plain-text file with one endpoint per line (METHOD /path)");
         btnText.addActionListener(e -> loadTextFile());
+
+        JButton btnPaste = styledButton("Paste Endpoints", Font.BOLD);
+        btnPaste.setToolTipText("Paste a list of endpoints directly — no file needed");
+        btnPaste.setForeground(new Color(0, 110, 60));
+        btnPaste.addActionListener(e -> pasteEndpoints());
 
         JButton btnReset = styledButton("Reset All", Font.BOLD);
         btnReset.setForeground(Color.RED);
@@ -87,6 +94,7 @@ public class ControlPanel {
 
         row.add(btnLoad);
         row.add(btnText);
+        row.add(btnPaste);
         row.add(btnReset);
         row.add(Box.createHorizontalStrut(16));
         row.add(lblStatus);
@@ -225,7 +233,7 @@ public class ControlPanel {
 
     private void loadTextFile() {
         JFileChooser chooser = new JFileChooser();
-        chooser.setDialogTitle("Select Text File (METHOD /path per line)");
+        chooser.setDialogTitle("Select Text File — one endpoint per line: METHOD /path");
         if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
             File f = chooser.getSelectedFile();
             logPanel.log("Loading text file: " + f.getAbsolutePath());
@@ -238,6 +246,76 @@ public class ControlPanel {
                 setStatus("Error loading text file", Color.RED);
             }
         }
+    }
+
+    /**
+     * Opens a modal dialog with a text area so the user can paste endpoint lines
+     * directly — no need to save to a file first.
+     *
+     * <p>Accepted formats (one per line):
+     * <pre>
+     *   GET  /api/v1/users
+     *   POST /api/v1/login
+     *   /api/v1/products          ← defaults to GET
+     *   https://host/api/v1/me    ← full URL, host stripped automatically
+     *   # comment line (ignored)
+     * </pre>
+     */
+    private void pasteEndpoints() {
+        JDialog dialog = new JDialog(
+                (java.awt.Frame) SwingUtilities.getWindowAncestor(panel),
+                "Paste Endpoints", true /* modal */);
+        dialog.setLayout(new BorderLayout(8, 8));
+        dialog.getRootPane().setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        // Instructions
+        JLabel instructions = new JLabel(
+                "<html><b>Paste your endpoint list below</b> — one per line.<br>" +
+                "Formats: <code>GET /api/v1/users</code> &nbsp;|&nbsp; " +
+                "<code>/api/v1/users</code> &nbsp;|&nbsp; full URLs.<br>" +
+                "Lines starting with <code>#</code> are ignored as comments.</html>");
+        instructions.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+        dialog.add(instructions, BorderLayout.NORTH);
+
+        // Text area
+        JTextArea textArea = new JTextArea(20, 60);
+        textArea.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        textArea.setLineWrap(false);
+        JScrollPane scroll = new JScrollPane(textArea);
+        scroll.setBorder(BorderFactory.createLineBorder(Color.LIGHT_GRAY));
+        dialog.add(scroll, BorderLayout.CENTER);
+
+        // Buttons
+        JPanel btnRow = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        JLabel feedback = new JLabel(" ");
+        feedback.setForeground(Color.RED);
+
+        JButton btnImport = new JButton("Import");
+        btnImport.setFont(new Font("SansSerif", Font.BOLD, 12));
+        btnImport.setForeground(new Color(0, 110, 60));
+        btnImport.addActionListener(ev -> {
+            List<ApiEntry> apis = new TextFileParser().parseText(textArea.getText());
+            if (apis.isEmpty()) {
+                feedback.setText("No valid endpoints found — check format.");
+            } else {
+                appendApis(apis);
+                logPanel.log("[PASTE] Added " + apis.size() + " endpoints.");
+                dialog.dispose();
+            }
+        });
+
+        JButton btnCancel = new JButton("Cancel");
+        btnCancel.addActionListener(ev -> dialog.dispose());
+
+        btnRow.add(feedback);
+        btnRow.add(btnImport);
+        btnRow.add(btnCancel);
+        dialog.add(btnRow, BorderLayout.SOUTH);
+
+        dialog.pack();
+        dialog.setLocationRelativeTo(panel);
+        dialog.setResizable(true);
+        dialog.setVisible(true);
     }
 
     private void appendApis(List<ApiEntry> newApis) {

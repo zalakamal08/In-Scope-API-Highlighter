@@ -123,8 +123,8 @@ public class ApiTablePanel {
         if (row >= apis.size()) return;
 
         ApiEntry removed = apis.get(row);
-        // CopyOnWriteArrayList supports remove(int index) via the standard List interface
-        ((java.util.concurrent.CopyOnWriteArrayList<ApiEntry>) apis).remove(row);
+        // List.remove(int index) works directly — no cast needed
+        apis.remove(row);
 
         refreshing = true;
         try {

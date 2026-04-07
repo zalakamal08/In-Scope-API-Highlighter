@@ -22,7 +22,10 @@ public class InScopeApiHighlighter implements BurpExtension {
         // Register the UI tab
         api.userInterface().registerSuiteTab("Postman Analyzer", mainPanel.getPanel());
 
-        // Register the HTTP Proxy handler for highlighting
+        // Register Proxy handler  → highlights matching requests in Proxy history
         api.proxy().registerRequestHandler(mainPanel);
+
+        // Register global HTTP handler → counts matches from Repeater, Intruder, Scanner, etc.
+        api.http().registerHttpHandler(mainPanel);
     }
 }

@@ -80,11 +80,20 @@ public class ApiMatcher {
      */
     private Pattern buildPattern(String apiPath) {
         String[] segments = apiPath.split("/", -1);
-        StringBuilder regex = new StringBuilder("^");
+        
+        // Allow loose prefix matching (e.g. gateway prefixes not in the API list).
+        // Instead of anchoring to the start (^), we allow any prefix (.*).
+        StringBuilder regex = new StringBuilder(".*");
 
         for (int i = 0; i < segments.length; i++) {
             String seg = segments[i];
-            if (i > 0) regex.append("/");
+            
+            // split() on a string starting with "/" puts an empty string at index 0.
+            if (i == 0 && seg.isEmpty()) {
+                continue;
+            }
+            
+            regex.append("/");
 
             if (seg.startsWith("{") && seg.endsWith("}")) {
                 // Postman / OpenAPI style: {userId}
@@ -97,6 +106,6 @@ public class ApiMatcher {
             }
         }
         regex.append("$");
-        return Pattern.compile(regex.toString());
+        return Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE);
     }
 }

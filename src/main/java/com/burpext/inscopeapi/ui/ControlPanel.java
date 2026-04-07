@@ -7,201 +7,235 @@ import com.burpext.inscopeapi.model.ApiEntry;
 
 import javax.swing.*;
 import java.awt.*;
-import java.io.File;
-import java.util.HashMap;
+import java.io.*;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
+/**
+ * Top-most control strip — buttons, toggles, and status labels.
+ *
+ * <p>Rows:
+ * <ol>
+ *   <li>Import buttons + status labels (Total loaded / Matched count).</li>
+ *   <li>Unique-highlight toggle · Check-Method toggle · Colour picker.</li>
+ *   <li>State file path + Save / Load / Export Matched.</li>
+ * </ol>
+ */
 public class ControlPanel {
-    private final JPanel panel;
-    private final StateManager state;
-    private final LogPanel logPanel;
+
+    private final JPanel        panel;
+    private final StateManager  state;
+    private final LogPanel      logPanel;
     private final ApiTablePanel apiTablePanel;
 
-    private JLabel lblStatus;
-    private JCheckBox cbUnique;
-    private JCheckBox cbCheckMethod;
+    private JLabel       lblStatus;
+    private JLabel       lblMatchedCount;
+    private JCheckBox    cbUnique;
+    private JCheckBox    cbCheckMethod;
     private JComboBox<String> colorCombo;
-    private JTextField statePathField;
+    private JTextField   statePathField;
 
-    // Ordered map of display name to generic color name (or Burp highlight color names)
+    /** Display-name → Burp highlight color token (order preserved). */
     private static final Map<String, String> HIGHLIGHT_COLORS = new LinkedHashMap<>();
     static {
-        HIGHLIGHT_COLORS.put("Classic Green", "green");
-        HIGHLIGHT_COLORS.put("Ocean Teal", "cyan");
-        HIGHLIGHT_COLORS.put("Sunset Orange", "orange");
-        HIGHLIGHT_COLORS.put("Royal Magenta", "magenta");
-        HIGHLIGHT_COLORS.put("Soft Pink", "pink");
+        HIGHLIGHT_COLORS.put("Classic Green",   "green");
+        HIGHLIGHT_COLORS.put("Ocean Teal",      "cyan");
+        HIGHLIGHT_COLORS.put("Sunset Orange",   "orange");
+        HIGHLIGHT_COLORS.put("Royal Magenta",   "magenta");
+        HIGHLIGHT_COLORS.put("Soft Pink",       "pink");
     }
 
     public ControlPanel(StateManager state, LogPanel logPanel, ApiTablePanel apiTablePanel) {
-        this.state = state;
-        this.logPanel = logPanel;
+        this.state         = state;
+        this.logPanel      = logPanel;
         this.apiTablePanel = apiTablePanel;
 
         panel = new JPanel();
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
         buildRow1();
         buildRow2();
         buildRow3();
-
-        // Restore UI from state
-        restoreUiFromState();
     }
 
-    public Component getComponent() {
-        return panel;
-    }
+    public Component getComponent() { return panel; }
+
+    // ── Row builders ─────────────────────────────────────────────────────────
 
     private void buildRow1() {
-        JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
 
-        JButton btnLoad = new JButton("Load Postman Collection");
-        btnLoad.setFont(new Font("SansSerif", Font.BOLD, 12));
+        JButton btnLoad = styledButton("Load Postman Collection", Font.BOLD);
         btnLoad.addActionListener(e -> loadCollection());
 
-        JButton btnImportText = new JButton("Import Text File");
-        btnImportText.setFont(new Font("SansSerif", Font.BOLD, 12));
-        btnImportText.addActionListener(e -> loadTextFile());
+        JButton btnText = styledButton("Import Text File", Font.BOLD);
+        btnText.addActionListener(e -> loadTextFile());
 
-        JButton btnReset = new JButton("Reset All");
-        btnReset.setFont(new Font("SansSerif", Font.BOLD, 12));
+        JButton btnReset = styledButton("Reset All", Font.BOLD);
         btnReset.setForeground(Color.RED);
         btnReset.addActionListener(e -> resetState());
 
-        lblStatus = new JLabel("Status: Waiting for input...");
+        lblStatus = new JLabel("Status: Waiting for input…");
         lblStatus.setForeground(Color.GRAY);
 
-        row1.add(btnLoad);
-        row1.add(btnImportText);
-        row1.add(btnReset);
-        row1.add(Box.createHorizontalStrut(20));
-        row1.add(lblStatus);
+        lblMatchedCount = new JLabel("Matched: 0");
+        lblMatchedCount.setFont(new Font("SansSerif", Font.BOLD, 12));
+        lblMatchedCount.setForeground(new Color(0, 90, 180));
 
-        panel.add(row1);
+        row.add(btnLoad);
+        row.add(btnText);
+        row.add(btnReset);
+        row.add(Box.createHorizontalStrut(16));
+        row.add(lblStatus);
+        row.add(Box.createHorizontalStrut(16));
+        row.add(lblMatchedCount);
+
+        panel.add(row);
     }
 
     private void buildRow2() {
-        JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
 
         cbUnique = new JCheckBox("Unique Highlight Only");
+        cbUnique.setToolTipText("Each endpoint is highlighted at most once per session.");
         cbUnique.addActionListener(e -> {
             state.setUniqueUrlEnabled(cbUnique.isSelected());
             logPanel.log("Unique filter: " + state.isUniqueUrlEnabled());
         });
 
         cbCheckMethod = new JCheckBox("Check Method", true);
+        cbCheckMethod.setToolTipText("When disabled, only the path is checked — method is ignored.");
         cbCheckMethod.addActionListener(e -> {
             state.setCheckMethodEnabled(cbCheckMethod.isSelected());
             logPanel.log("Check Method: " + state.isCheckMethodEnabled());
         });
 
-        JLabel colorLabel = new JLabel("Highlight Color:");
-        colorLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+        JLabel colorLbl = new JLabel("Highlight Color:");
+        colorLbl.setFont(new Font("SansSerif", Font.BOLD, 12));
 
         colorCombo = new JComboBox<>(HIGHLIGHT_COLORS.keySet().toArray(new String[0]));
         colorCombo.addActionListener(e -> {
-            String selectedName = (String) colorCombo.getSelectedItem();
-            String color = HIGHLIGHT_COLORS.getOrDefault(selectedName, "green");
-            state.setHighlightColor(color);
-            logPanel.log("Highlight Color changed to: " + selectedName + " (" + color + ")");
+            String name  = (String) colorCombo.getSelectedItem();
+            String token = HIGHLIGHT_COLORS.getOrDefault(name, "green");
+            state.setHighlightColor(token);
+            logPanel.log("Highlight colour → " + name + " (" + token + ")");
         });
 
-        row2.add(cbUnique);
-        row2.add(cbCheckMethod);
-        row2.add(Box.createHorizontalStrut(20));
-        row2.add(colorLabel);
-        row2.add(colorCombo);
+        row.add(cbUnique);
+        row.add(cbCheckMethod);
+        row.add(Box.createHorizontalStrut(16));
+        row.add(colorLbl);
+        row.add(colorCombo);
 
-        panel.add(row2);
+        panel.add(row);
     }
 
     private void buildRow3() {
-        JPanel row3 = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JPanel row = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 4));
 
-        JLabel pathLabel = new JLabel("State File:");
-        pathLabel.setFont(new Font("SansSerif", Font.BOLD, 12));
+        JLabel pathLbl = new JLabel("State File:");
+        pathLbl.setFont(new Font("SansSerif", Font.BOLD, 12));
 
-        statePathField = new JTextField(state.getDefaultStateFile().getAbsolutePath(), 40);
+        statePathField = new JTextField(state.getDefaultStateFile().getAbsolutePath(), 38);
         statePathField.setFont(new Font("Monospaced", Font.PLAIN, 11));
 
-        JButton btnBrowse = new JButton("Browse...");
-        btnBrowse.setFont(new Font("SansSerif", Font.PLAIN, 11));
+        JButton btnBrowse = styledButton("Browse…", Font.PLAIN);
         btnBrowse.addActionListener(e -> browseStatePath());
 
-        JButton btnSave = new JButton("Save State");
-        btnSave.setFont(new Font("SansSerif", Font.BOLD, 12));
+        JButton btnSave = styledButton("Save State", Font.BOLD);
         btnSave.setForeground(Color.BLUE);
         btnSave.addActionListener(e -> saveState());
 
-        JButton btnLoadState = new JButton("Load State");
-        btnLoadState.setFont(new Font("SansSerif", Font.BOLD, 12));
-        btnLoadState.setForeground(Color.BLUE);
-        btnLoadState.addActionListener(e -> loadState());
+        JButton btnLoad = styledButton("Load State", Font.BOLD);
+        btnLoad.setForeground(Color.BLUE);
+        btnLoad.addActionListener(e -> loadState());
 
-        row3.add(pathLabel);
-        row3.add(statePathField);
-        row3.add(btnBrowse);
-        row3.add(Box.createHorizontalStrut(10));
-        row3.add(btnSave);
-        row3.add(btnLoadState);
+        JButton btnExport = styledButton("Export Matched", Font.BOLD);
+        btnExport.setForeground(new Color(100, 0, 150));
+        btnExport.setToolTipText("Save the list of matched (seen) endpoints to a text file.");
+        btnExport.addActionListener(e -> exportMatched());
 
-        panel.add(row3);
+        row.add(pathLbl);
+        row.add(statePathField);
+        row.add(btnBrowse);
+        row.add(Box.createHorizontalStrut(8));
+        row.add(btnSave);
+        row.add(btnLoad);
+        row.add(Box.createHorizontalStrut(8));
+        row.add(btnExport);
+
+        panel.add(row);
     }
 
+    // ── Public API ────────────────────────────────────────────────────────────
+
+    /** Restore all UI widgets from the current state (call after loadState). */
     public void restoreUiFromState() {
         cbUnique.setSelected(state.isUniqueUrlEnabled());
         cbCheckMethod.setSelected(state.isCheckMethodEnabled());
 
-        for (Map.Entry<String, String> entry : HIGHLIGHT_COLORS.entrySet()) {
-            if (entry.getValue().equals(state.getHighlightColor())) {
-                colorCombo.setSelectedItem(entry.getKey());
+        for (Map.Entry<String, String> e : HIGHLIGHT_COLORS.entrySet()) {
+            if (e.getValue().equals(state.getHighlightColor())) {
+                colorCombo.setSelectedItem(e.getKey());
                 break;
             }
         }
 
         apiTablePanel.refreshTable();
-        
-        int totalApis = state.getParsedApis().size();
-        int seenCount = state.getSeenApis().size();
-        if (totalApis > 0 || seenCount > 0) {
-            lblStatus.setText(String.format("Restored: %d APIs, %d seen", totalApis, seenCount));
-            lblStatus.setForeground(new Color(0, 100, 0));
+
+        int total = state.getParsedApis().size();
+        int seen  = state.getSeenApis().size();
+        if (total > 0 || seen > 0) {
+            setStatus(String.format("Restored: %d APIs, %d seen", total, seen), new Color(0, 100, 0));
         }
+        lblMatchedCount.setText("Matched: " + state.getMatchedCount());
     }
+
+    /**
+     * Called from the proxy handler (via {@code SwingUtilities.invokeLater}) whenever
+     * a request matches an imported API.
+     *
+     * @param totalMatches the cumulative matched-request count from {@link StateManager}.
+     */
+    public void onMatchNotification(int totalMatches) {
+        lblMatchedCount.setText("Matched: " + totalMatches);
+    }
+
+    // ── Actions ───────────────────────────────────────────────────────────────
 
     private void loadCollection() {
         JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Select Postman Collection (.json)");
         if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
-            File file = chooser.getSelectedFile();
-            logPanel.log("Loading collection: " + file.getAbsolutePath());
+            File f = chooser.getSelectedFile();
+            logPanel.log("Loading Postman collection: " + f.getAbsolutePath());
             try {
-                List<ApiEntry> apis = new PostmanParser().parseCollection(file);
+                List<ApiEntry> apis = new PostmanParser().parseCollection(f);
                 appendApis(apis);
-                logPanel.log("Successfully parsed " + apis.size() + " APIs from collection.");
+                logPanel.log("Parsed " + apis.size() + " endpoints from collection.");
             } catch (Exception ex) {
-                logPanel.log("Error extracting APIs: " + ex.getMessage());
-                lblStatus.setText("Error loading collection");
-                lblStatus.setForeground(Color.RED);
+                logPanel.log("[ERROR] " + ex.getMessage());
+                setStatus("Error loading collection", Color.RED);
             }
         }
     }
 
     private void loadTextFile() {
         JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Select Text File (METHOD /path per line)");
         if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
-            File file = chooser.getSelectedFile();
-            logPanel.log("Loading text file: " + file.getAbsolutePath());
+            File f = chooser.getSelectedFile();
+            logPanel.log("Loading text file: " + f.getAbsolutePath());
             try {
-                List<ApiEntry> apis = new TextFileParser().parseFile(file);
+                List<ApiEntry> apis = new TextFileParser().parseFile(f);
                 appendApis(apis);
-                logPanel.log("Successfully parsed " + apis.size() + " APIs from text file.");
+                logPanel.log("Parsed " + apis.size() + " endpoints from text file.");
             } catch (Exception ex) {
-                logPanel.log("Error parsing text file: " + ex.getMessage());
-                lblStatus.setText("Error loading text file");
-                lblStatus.setForeground(Color.RED);
+                logPanel.log("[ERROR] " + ex.getMessage());
+                setStatus("Error loading text file", Color.RED);
             }
         }
     }
@@ -209,15 +243,14 @@ public class ControlPanel {
     private void appendApis(List<ApiEntry> newApis) {
         state.addParsedApis(newApis);
         apiTablePanel.refreshTable();
-        lblStatus.setText("Total Loaded: " + state.getParsedApis().size() + " APIs");
-        lblStatus.setForeground(new Color(0, 100, 0)); // Dark Green
+        setStatus("Total Loaded: " + state.getParsedApis().size() + " APIs", new Color(0, 100, 0));
     }
 
     private void resetState() {
         state.clear();
         apiTablePanel.refreshTable();
-        lblStatus.setText("Status: Waiting for input...");
-        lblStatus.setForeground(Color.GRAY);
+        lblMatchedCount.setText("Matched: 0");
+        setStatus("Status: Waiting for input…", Color.GRAY);
         logPanel.log("Extension state reset.");
     }
 
@@ -225,27 +258,22 @@ public class ControlPanel {
         JFileChooser chooser = new JFileChooser();
         chooser.setDialogTitle("Select State File Location");
         chooser.setSelectedFile(new File(statePathField.getText()));
-
         if (chooser.showSaveDialog(panel) == JFileChooser.APPROVE_OPTION) {
-            String selectedPath = chooser.getSelectedFile().getPath();
-            if (!selectedPath.endsWith(".json")) {
-                selectedPath += ".json";
-            }
-            statePathField.setText(selectedPath);
-            logPanel.log("State file path set to: " + selectedPath);
+            String p = chooser.getSelectedFile().getPath();
+            if (!p.endsWith(".json")) p += ".json";
+            statePathField.setText(p);
+            logPanel.log("State path → " + p);
         }
     }
 
     private void saveState() {
         String path = statePathField.getText();
         if (state.saveState(path)) {
-            logPanel.log("[SAVED] State saved to: " + path);
-            lblStatus.setText("State Saved!");
-            lblStatus.setForeground(Color.BLUE);
+            logPanel.log("[SAVED] → " + path);
+            setStatus("State Saved!", Color.BLUE);
         } else {
-            logPanel.log("[ERROR] Error saving state.");
-            lblStatus.setText("Save Failed");
-            lblStatus.setForeground(Color.RED);
+            logPanel.log("[ERROR] Failed to save state.");
+            setStatus("Save Failed", Color.RED);
         }
     }
 
@@ -253,36 +281,48 @@ public class ControlPanel {
         String path = statePathField.getText();
         if (state.loadState(path)) {
             restoreUiFromState();
-            logPanel.log("[LOADED] State loaded.");
+            logPanel.log("[LOADED] ← " + path);
         } else {
-            logPanel.log("[INFO] No saved state found at: " + path);
-            lblStatus.setText("No saved state found");
-            lblStatus.setForeground(Color.GRAY);
+            logPanel.log("[INFO] No saved state at: " + path);
+            setStatus("No saved state found", Color.GRAY);
         }
     }
-    
-    // Polyfill for order-preserving map
-    private static class LinkedHashMap<K,V> extends HashMap<K,V> {
-        java.util.LinkedList<K> keys = new java.util.LinkedList<>();
-        
-        @Override
-        public V put(K key, V value) {
-            if (!keys.contains(key)) keys.add(key);
-            return super.put(key, value);
+
+    private void exportMatched() {
+        Set<String> seen = state.getSeenApis();
+        if (seen.isEmpty()) {
+            JOptionPane.showMessageDialog(panel,
+                    "No matched endpoints to export yet.\nBrowse the target through Burp first.",
+                    "Export Matched", JOptionPane.INFORMATION_MESSAGE);
+            return;
         }
-        
-        @Override
-        public java.util.Set<K> keySet() {
-            return new java.util.LinkedHashSet<>(keys);
-        }
-        
-        @Override
-        public java.util.Set<Map.Entry<K,V>> entrySet() {
-            java.util.LinkedHashSet<Map.Entry<K,V>> list = new java.util.LinkedHashSet<>();
-            for(K k: keys) {
-                list.add(new java.util.AbstractMap.SimpleEntry<>(k, get(k)));
+
+        JFileChooser chooser = new JFileChooser();
+        chooser.setDialogTitle("Export Matched Endpoints");
+        chooser.setSelectedFile(new File("matched_endpoints.txt"));
+        if (chooser.showSaveDialog(panel) == JFileChooser.APPROVE_OPTION) {
+            File out = chooser.getSelectedFile();
+            try (PrintWriter pw = new PrintWriter(new FileWriter(out))) {
+                seen.stream().sorted().forEach(pw::println);
+                logPanel.log("[EXPORT] " + seen.size() + " matched endpoints → " + out.getAbsolutePath());
+                setStatus("Exported " + seen.size() + " endpoints!", new Color(100, 0, 150));
+            } catch (IOException ex) {
+                logPanel.log("[ERROR] Export failed: " + ex.getMessage());
+                setStatus("Export Failed", Color.RED);
             }
-            return list;
         }
+    }
+
+    // ── Utilities ─────────────────────────────────────────────────────────────
+
+    private void setStatus(String text, Color color) {
+        lblStatus.setText(text);
+        lblStatus.setForeground(color);
+    }
+
+    private static JButton styledButton(String label, int fontStyle) {
+        JButton btn = new JButton(label);
+        btn.setFont(new Font("SansSerif", fontStyle, 12));
+        return btn;
     }
 }

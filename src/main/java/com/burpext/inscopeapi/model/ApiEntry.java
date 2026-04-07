@@ -4,10 +4,16 @@ import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 
 import java.util.Objects;
 
+/**
+ * Represents a single imported API endpoint (method + path).
+ * The optional {@code tested} flag allows the analyst to mark entries during a test session.
+ */
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ApiEntry {
     private String method;
     private String path;
+    /** Transient "tested" flag — persisted in state so it survives Save/Load. */
+    private boolean tested = false;
 
     public ApiEntry() {
     }
@@ -17,21 +23,19 @@ public class ApiEntry {
         this.path = path;
     }
 
-    public String getMethod() {
-        return method;
-    }
+    public String getMethod() { return method; }
 
     public void setMethod(String method) {
         this.method = method != null ? method.toUpperCase() : "GET";
     }
 
-    public String getPath() {
-        return path;
-    }
+    public String getPath() { return path; }
 
-    public void setPath(String path) {
-        this.path = path;
-    }
+    public void setPath(String path) { this.path = path; }
+
+    public boolean isTested() { return tested; }
+
+    public void setTested(boolean tested) { this.tested = tested; }
 
     @Override
     public boolean equals(Object o) {
@@ -42,14 +46,8 @@ public class ApiEntry {
     }
 
     @Override
-    public int hashCode() {
-        return Objects.hash(method, path);
-    }
+    public int hashCode() { return Objects.hash(method, path); }
 
-    /**
-     * String representation formatted for the Seen API set (e.g., "GET /api/v1")
-     */
-    public String toIdentifier() {
-        return getMethod() + " " + getPath();
-    }
+    /** Returns {@code "GET /api/v1/user"} — used as the key for the seen-set. */
+    public String toIdentifier() { return getMethod() + " " + getPath(); }
 }
